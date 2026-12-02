@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/action_reload"
+        android:icon="@android:drawable/ic_menu_rotate"
+        android:showAsAction="ifRoom"
+        android:title="تحديث" />
+
+    <item
+        android:id="@+id/action_address"
+        android:icon="@android:drawable/ic_menu_edit"
+        android:showAsAction="ifRoom"
+        android:title="عنوان الهوت سبوت" />
+
+    <item
+        android:id="@+id/action_clear"
+        android:title="مسح الكارت المحفوظ" />
+
+    <item
+        android:id="@+id/action_about"
+        android:title="حول التطبيق" />
+
+</menu>

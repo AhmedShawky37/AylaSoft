@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#2b5876" />
+    <title>Ayla Soft</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=yes">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/bootstrap-4.min.css">
+    
+    <style>
+        /* تم إزالة رابط الخط الخارجي لضمان عمل الصفحة بدون إنترنت */
+
+        body, .container, .screen {
+            background: linear-gradient(135deg, #2b5876 0%, #4e4376 100%) !important;
+        }
+
+        h2.brand-name {
+            font-family: 'Arial Black', Impact, 'Segoe UI Black', system-ui, sans-serif;
+            position: absolute;
+            top: 25%;
+            width: 100%;
+            text-align: center;
+            margin-top: 0;
+            font-size: 38px;
+            letter-spacing: 2px;
+            animation: textBlink 1.5s infinite alternate;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        @keyframes textBlink {
+            0% { opacity: 1; color: #ffffff; text-shadow: 0 0 5px rgba(0, 172, 193, 0.4); }
+            100% { opacity: 0.6; color: #00acc1; text-shadow: 0 0 20px rgba(0, 172, 193, 0.9); }
+        }
+        
+        .screen-content, .logo {
+            position: relative;
+            z-index: 2;
+        }
+
+        /* شاشة التحميل التلقائي */
+        #auto-login-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #2b5876; z-index: 9999; display: none;
+            justify-content: center; align-items: center; flex-direction: column; color: #fff; font-family: sans-serif;
+        }
+        .spinner { border: 4px solid rgba(255,255,255,0.3); border-top: 4px solid #fff; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin-bottom: 15px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body translate="no">
+
+    <!-- شاشة تظهر أثناء الدخول التلقائي -->
+    <div id="auto-login-overlay">
+        <div class="spinner"></div>
+        <h3>جاري تسجيل الدخول التلقائي...</h3>
+    </div>
+
+    <!-- عنصر مخفي لجلب رسائل الخطأ من المايكروتيك -->
+    <div id="mt-error-check" style="display:none;">$(error)</div>
+
+    <div class="container">
+        <div class="screen">
+            <h2 class="brand-name">Ayla Soft</h2>
+            
+            <div class="bk bk1"></div>
+            <div class="bk bk2"></div>
+            <div class="bk bk3"></div>
+            <div class="logo"></div>
+            <div class="screen-content">
+                <div class="login">
+                    <section class="section">
+                        <p class="marquee">شبكة ظهر سند ترحب بكم *** يمكنك الدخول عن طريق مسح رمز QR Code من على الكرت </p>
+                    </section>
+                    <div class="nettitle">
+                        <h1>شبكة ظهر سند اللاسلكية</h1>
+                        <br>
+                        ترحب بكم
+                    </div>
+                    <div class="login-form">
+                        <br><br>
+                        <form name="login" onsubmit="saveMyCard(); return onLoginSubmitted()">
+                            <input type="hidden" name="dst" value="$(link-orig)" />
+                            <p class="error" style="margin-top: 5px;" id="error"></p>
+                            <input type="hidden" name="popup" value="true" />
+                            <div class="login-field">
+                                <img class="login-icon" src="img/user.svg" alt="#" />
+                                <input class="login-input" name="username" type="text" value="" placeholder="أدخل رقم الكرت هنا" required autocomplete="off" username-field rm-white-spaces improve-input to-arabic-numbers />
+                            </div>
+                            <label>
+                                <input name="password" type="hidden" placeholder="كلمة المرور" />
+                            </label>
+                            <select id="se" name="" id=""></select>
+                            <button type="submit" class="login-submit" enable-hot-cookie>تسجيل الدخول</button>
+                            <button type="button" class="login-submit" onclick="window.location='https://laksa19.github.io/myqr';">
+                                (📷مسح رمز QR)
+                            </button>
+                        </form>
+                        <!-- $(if trial == 'yes') -->
+                        <a class="slfny" href="$(link-login-only)?dst=$(link-orig-esc)&amp;username=T-$(mac-esc)">
+                            <button style="background: 0; border: 2px solid #fff; width: 30%; height: 30px; border-radius: 10px;margin: 25px auto 5px">تجربة مجانية</button>
+                        </a>
+                        <!-- .$(endif) -->
+                        <div class="btns">
+                            <table>
+                                <tr>
+                                    <td><button type="button" parent-id="price"><div class="rbtn"><div class="btnicon d"></div></div>الأسعار</button></td>
+                                    <td><button type="button" parent-id="sell-point"><div class="rbtn"><div class="btnicon l"></div></div>نقاط البيع</button></td>
+                                    <td><button type="button" parent-id="info"><div class="rbtn"><div class="btnicon i"></div></div>تعليمات</button></td>
+                                </tr>
+                            </table>
+                        </div>
+                        <div style="margin-top: -20px;" class="btns btns2">
+                            <table>
+                                <tr>
+                                    <td><a style="padding-right:20px ;" href="tel:+201022434447">اتصال<img class="login-icon a-icon" src="img/c.svg" alt="#" /></a></td>
+                                    <td></td>
+                                    <td><a style="padding-left:20px ;" href="https://wa.me/+201022434447"><img style="left: 1px; right: unset;" class="login-icon a-icon" src="img/w.svg" alt="#" />واتساب</a></td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="app" id="price">
+                    <p class="title">أسعار الكروت </p>
+                    <div class="app-bot">
+                        <table>
+                            <thead><tr><th scope="col">الفئة</th><th scope="col">الوقت</th><th scope="col">الرصيد</th><th scope="col">عدد الأجهزة</th></tr></thead>
+                            <tbody>
+                                <tr><td>كارت 20 جنيه</td><td>أسبوعين </td><td>2.5 جيجا</td><td>1</td></tr>
+                                <tr><td>كارت 40 جنيه</td><td>شهر </td><td>6 جيجا</td><td>1</td></tr>
+                                <tr><td>كارت 50 جنيه</td><td>شهر </td><td>9 جيجا</td><td>1</td></tr>
+                                <tr><td>كارت 60 جنيه</td><td>شهر </td><td>12 جيجا</td><td>2</td></tr>
+                                <tr><td>كارت 100 جنيه</td><td>شهر </td><td>25 جيجا</td><td>3</td></tr>
+                                <tr><td>كارت 150 جنيه</td><td>شهر </td><td>40 جيجا</td><td>3</td></tr>
+                            </tbody>
+                        </table>
+                        <div class="app-logout app-submit">رجوع </div>
+                    </div>
+                </div>
+                <div class="app" id="sell-point">
+                    <p class="title">نقاط البيع </p>
+                    <div class="app-bot">
+                        <table><tbody><tr><td>محل آيلا سوفت ومنزل د/ أحمد شوقي</td></tr></tbody></table>
+                        <div class="app-logout app-submit">رجوع </div>
+                    </div>
+                </div>
+                <div class="app" id="info">
+                    <p class="title">تعليمات </p>
+                    <div class="app-bot">
+                        <p>1- ننصح باختيار تعطيل التحديثات التلقائية من المتجر لتجنب استهلاك البيانات .</p>
+                        <p>2-• تطبيق <strong><span style="color:#1b7bf8">( Facebook ) الازرق </span></strong>يستهلك البيانات إستهلاك كبير ، لمن يريد إستهلاك أقل يستخدم التطبيق الاخر الذي من نفس الشركه ولكنه أخف إسمه <strong><span style="color:rgb(226, 226, 226)">( Facebook Lite الابيض )</span></strong></p>
+                        <p>3- تطبيقات <strong><span style="color:#ff4b4b">يوتيوب ( YouTube ) </span></strong> يعرض جودة الفيديوهات بشكل تلقائي حسب سرعة العميل.</p>
+                        <table style="margin-top:25px">
+                            <tbody>
+                                <tr><td>• تطبيق <strong><span>( Google Play ) جوجل بلاي</span></strong>. </td></tr>
+                                <tr><td>• تطبيق <strong><span>( Whatsapp ) واتس اب</span></strong>.</td></tr>
+                            </tbody>
+                        </table>
+                        <div class="app-logout app-submit">رجوع </div>
+                    </div>
+                </div>
+                <div class="app" id="status">
+                    <div class="app-top"><p class="title">تم تسجيل الدخول بنجاح</p></div><br>
+                    <div class="app-bot">
+                        <div class="data"><span>رقم الكرت :</span><span>$(username)</span></div>
+                        <div class="data"><span>التحميل المتبقي :</span><span id="remain_bytes_total">$(remain-bytes-total)</span></div>
+                        <div class="data"><span>الوقت المتبقي :</span><span id="session_time_left">$(session-time-left)</span></div>
+                        <div class="data"><span>الإستهلاك :</span><span id="bytes_in">$(bytes-in)</span></div>
+                        <div style="display: flex; gap: 10px; margin-bottom: 15px;">  
+                            <button class="app-submit logout-submit" style="flex: 1; margin: 0;" erase-cookie clear-hot-cookie>تسجيل الخروج </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="app" id="block">
+                    <div class="app-top"><p class="title">انت محظور</p></div>
+                    <div class="app-bot">
+                        <div style="padding: 25px">
+                            <p class="contact-text">لقد تم حظرك بسبب محاولات تسجيل الدخول الكثيرة الخاطئة</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="clear"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="js/hotInImprover.min.js"></script>
+    <script src="js/hotCookie.min.js"></script>
+    <script src="js/hotBlocker.min.js" enable-hot-blocker try-count="10" block-time="1"></script>
+    <script src="js/main.min.js" link-login-only="$(link-login-only)"></script>
+    
+    <!-- السكربت الذكي (معدل: تأخير ثانية + بقاء الكارت) -->
+    <script>
+        function saveMyCard() {
+            var inputVal = document.getElementsByName("username")[0].value;
+            if(inputVal) {
+                localStorage.setItem("AylaAutoCard", inputVal);
+                sessionStorage.setItem("autoLoginAttempts", "0"); // تصفير العداد عند إدخال كارت جديد يدوياً
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", function() {
+            setTimeout(function() {
+                var mtErrorRaw = document.getElementById("mt-error-check").innerText.trim();
+                var mtErrorP = document.getElementById("error") ? document.getElementById("error").innerText.trim() : "";
+                var savedCard = localStorage.getItem("AylaAutoCard");
+                var attempts = parseInt(sessionStorage.getItem("autoLoginAttempts") || "0");
+                var hasError = (mtErrorRaw !== "" && mtErrorRaw !== "$(error)") || mtErrorP !== "";
+
+                // وضع الكارت المحفوظ في الخانة دائماً ليراه العميل للاستعلام
+                if(savedCard) {
+                    document.getElementsByName("username")[0].value = savedCard;
+                }
+
+                if (hasError) {
+                    document.getElementById("auto-login-overlay").style.display = "none";
+                    sessionStorage.setItem("autoLoginAttempts", "3"); // إيقاف المحاولات إذا ظهر خطأ
+                } 
+                else if (savedCard && attempts < 2 && document.querySelector(".login").style.display !== "none") {
+                    sessionStorage.setItem("autoLoginAttempts", attempts + 1); 
+                    document.getElementById("auto-login-overlay").style.display = "flex";
+                    
+                    // التعديل: تأخير الدخول التلقائي ثانية كاملة (1000 ملي ثانية)
+                    setTimeout(function() {
+                        document.forms["login"].submit();
+                    }, 1000); 
+                } 
+                else if (attempts >= 2) {
+                    document.getElementById("auto-login-overlay").style.display = "none";
+                    // التعديل: تم إلغاء مسح الكارت من هنا
+                }
+            }, 200);
+        });
+
+        var errorElem = document.getElementById("error");
+        if(errorElem) {
+            var observer = new MutationObserver(function(mutations) {
+                mutations.forEach(function(mutation) {
+                    var currentText = errorElem.innerText.toLowerCase();
+                    if(currentText === "") return;
+
+                    var isFatal = false; 
+                    
+                    if (currentText.includes("doesn't exist") || currentText.includes("doesn&#039;t exist") || currentText.includes("invalid") || currentText.includes("not found")) {
+                        errorElem.innerText = "هذا الكارت غير موجود، أو تم استهلاك الباقة";
+                        isFatal = true;
+                    } 
+                    else if (currentText.includes("server is not responding")) {
+                        errorElem.innerText = "عفواً، هذا الكارت غير صحيح أو تم انتهاء صلاحيته";
+                    }
+                    else if (currentText.includes("transfer limit") || currentText.includes("traffic limit") || currentText.includes("uptime limit") || currentText.includes("credit limit") || currentText.includes("limit reached")) {
+                        errorElem.innerText = "تم انتهاء باقة الكارت";
+                        isFatal = true;
+                    }
+                    else if (currentText.includes("simultaneous") || currentText.includes("session limit reached")) {
+                        errorElem.innerText = "هذا الكارت مستخدم في جهاز آخر حالياً";
+                        isFatal = true;
+                    }
+                    else if (currentText.includes("mac address")) {
+                        errorElem.innerText = "لا يمكنك استخدام هذا الكارت لأنه مسجل لجهاز آخر";
+                        isFatal = true;
+                    }
+
+                    if (isFatal) {
+                        // التعديل: تم إلغاء مسح الكارت من هنا ليبقى ظاهراً للعميل
+                        sessionStorage.setItem("autoLoginAttempts", "3");
+                        var overlay = document.getElementById("auto-login-overlay");
+                        if(overlay) overlay.style.display = "none";
+                    }
+                });
+            });
+            observer.observe(errorElem, { childList: true, subtree: true, characterData: true });
+        }
+    </script>
+</body>
+</html>
