@@ -37,7 +37,9 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * Ayla Soft — واجهة الدخول لشبكة الهوت سبوت.
@@ -143,6 +145,27 @@ public class MainActivity extends Activity {
                 downloadFile(url, userAgent, contentDisposition, mimeType));
     }
 
+    /**
+     * يحقن status_fix.js في صفحة الهوت سبوت لتعويض خلل القالب:
+     * الخانات (رقم الكرت / المتبقي / الوقت / الاستهلاك) لا تُملأ لأن
+     * /status?var=callBack يرد HTML بدل JSON.
+     */
+    private void injectStatusFix() {
+        try {
+            InputStream input = getAssets().open("status_fix.js");
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+            input.close();
+            webView.evaluateJavascript(output.toString("UTF-8"), null);
+        } catch (IOException ignored) {
+            // الملف غير موجود — لا شيء نفعله
+        }
+    }
+
     private class Client extends WebViewClient {
 
         @Override
@@ -167,6 +190,9 @@ public class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             progress.setVisibility(View.GONE);
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                injectStatusFix();
+            }
         }
 
         @Override

@@ -1,3 +1,6 @@
+$(if var == "callBack")
+{"logged_in":"$(logged-in)","username":"$(username)","remain_bytes_total":"$(remain-bytes-total)","session_time_left":"$(session-time-left)","bytes_in":"$(bytes-in)","action":"onStatusQuery"}
+$(else)
 <html>
 <head>
 $(if refresh-timeout)
@@ -69,3 +72,4 @@ $(endif)
     </div>
 </body>
 </html>
+$(endif)

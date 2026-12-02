@@ -26,6 +26,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      # الحفاظ على مفتاح debug نفسه بين التشغيلات حتى تُثبَّت التحديثات فوق النسخة القديمة
+      - name: Cache debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ayla-debug-keystore-v1
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 

@@ -10,8 +10,8 @@ android {
         applicationId = "com.aylasoft.hotspot"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // توقيع الإصدار: يعمل تلقائياً إذا وُجد ملف keystore عبر متغيرات البيئة (كما في GitHub Actions)
