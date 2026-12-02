@@ -188,6 +188,13 @@ public class MainActivity extends Activity {
         }
 
         @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                injectStatusFix();
+            }
+        }
+
+        @Override
         public void onPageFinished(WebView view, String url) {
             progress.setVisibility(View.GONE);
             if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {

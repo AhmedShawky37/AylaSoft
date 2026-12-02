@@ -14,15 +14,52 @@
 (function () {
     'use strict';
 
+    /* ---------- 0) الشريط السفلي: إزالة «تصميم : MikroTechnique / @Eiyuu8» ---------- */
+    (function fixFooter() {
+        if (window.__aylaFooterFix) {
+            return;
+        }
+        window.__aylaFooterFix = true;
+
+        function replace() {
+            var nodes = document.querySelectorAll('h5, h6');
+            for (var i = 0; i < nodes.length; i++) {
+                var text = nodes[i].textContent || '';
+                if (/MikroTechnique|ميكرو|Eiyuu/i.test(text)) {
+                    var box = nodes[i].parentElement;
+                    if (box) {
+                        box.style.color = 'rgba(255,255,255,0.55)';
+                        box.innerHTML = '<h5 style="margin:0;font-size:13px;font-weight:600;color:rgba(255,255,255,0.55)">تصميم: Dr Ahmed Shawky</h5>';
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if (replace()) {
+            return;
+        }
+        // النص يُكتب عبر document.write في main.min.js بعد التحميل — ننتظر ظهوره
+        var tries = 0;
+        var timer = setInterval(function () {
+            tries += 1;
+            if (replace() || tries > 50) {
+                clearInterval(timer);
+            }
+        }, 100);
+    })();
+
+    var statusEl = document.getElementById('status');
+    if (!statusEl) {
+        // الصفحة لم تكتمل بعد — سيُعاد الحقن مرة أخرى عند اكتمال التحميل
+        return;
+    }
+
     if (window.__aylaStatusFix) {
         return;
     }
     window.__aylaStatusFix = true;
-
-    var statusEl = document.getElementById('status');
-    if (!statusEl) {
-        return;
-    }
 
     /* ---------- 1) إضافة id لخانة رقم الكرت (ناقص في القالب الأصلي) ---------- */
     (function fixUsernameId() {
