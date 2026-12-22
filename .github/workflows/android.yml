@@ -5,15 +5,51 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
-env:
-  KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Guard - no keystore files tracked
+        run: |
+          if git ls-files | grep -E '(\.jks|\.keystore|\.p12|keystore\.properties)$'; then
+            echo "::error::يوجد ملف توقيع/سر مرفوع إلى Git — احذفه فوراً ولا ترفع أي مفتاح."
+            exit 1
+          fi
+
+      - name: Verify version.json matches app version
+        run: |
+          set -e
+          GRADLE_VERSION_CODE=$(grep -m1 -E '^[[:space:]]*versionCode[[:space:]]*=' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          GRADLE_VERSION_NAME=$(grep -m1 -E '^[[:space:]]*versionName[[:space:]]*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          JSON_VERSION_CODE=$(python3 -c 'import json; print(json.load(open("version.json", encoding="utf-8"))["versionCode"])')
+          JSON_VERSION_NAME=$(python3 -c 'import json; print(json.load(open("version.json", encoding="utf-8"))["versionName"])')
+          echo "Gradle: $GRADLE_VERSION_NAME ($GRADLE_VERSION_CODE) | version.json: $JSON_VERSION_NAME ($JSON_VERSION_CODE)"
+          if [ "$GRADLE_VERSION_CODE" != "$JSON_VERSION_CODE" ] || [ "$GRADLE_VERSION_NAME" != "$JSON_VERSION_NAME" ]; then
+            echo "::error::عدم تطابق الإصدار بين app/build.gradle.kts و version.json — يجب أن يتطابق versionCode و versionName."
+            exit 1
+          fi
+
+      # ——— Fail fast: لن يُبنى أي APK بدون الأسرار الأربعة (لا رجوع لمفتاح debug أبداً) ———
+      - name: Check release signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::GitHub secret مفقود: $name — أضف الأسرار الأربعة في Settings → Secrets and variables → Actions (انظر README). البناء لن يكمل ولن يُستخدم مفتاح debug."
+              missing=1
+            fi
+          done
+          if [ "$missing" = "1" ]; then
+            exit 1
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -26,41 +62,63 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      # الحفاظ على مفتاح debug نفسه بين التشغيلات حتى تُثبَّت التحديثات فوق النسخة القديمة
-      - name: Cache debug keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: ayla-debug-keystore-v1
-
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: AylaSoft-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
-      # ——— الخطوات التالية اختيارية: تُنفَّذ فقط إذا أضفت الأسرار (Secrets) ———
       - name: Decode signing keystore
-        if: env.KEYSTORE_BASE64 != ''
-        run: echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -e
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
+          test -s "$RUNNER_TEMP/release.jks"
+          echo "Keystore decoded: $(stat -c%s "$RUNNER_TEMP/release.jks") bytes"
 
       - name: Build signed release APK
-        if: env.KEYSTORE_BASE64 != ''
         env:
-          KEYSTORE_FILE: release.jks
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
+      - name: Verify signed release APK
+        run: |
+          set -e
+          APK=app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::لم يُنتج البناء ملف APK موقّعاً (app-release.apk). تحقق من صحة الأسرار وملف المفتاح."
+            ls -la app/build/outputs/apk/release || true
+            exit 1
+          fi
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::لم يُعثر على Android SDK (ANDROID_HOME / ANDROID_SDK_ROOT)."
+            exit 1
+          fi
+          APKSIGNER=$(ls -1 "$SDK_ROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::لم يُعثر على apksigner داخل build-tools."
+            exit 1
+          fi
+          CERTS=$("$APKSIGNER" verify --print-certs "$APK")
+          echo "$CERTS"
+          if echo "$CERTS" | grep -qi "CN=Android Debug"; then
+            echo "::error::الـ APK موقّع بمفتاح debug — هذا ممنوع. استخدم مفتاح الإصدار الخاص بك."
+            exit 1
+          fi
+          echo "$CERTS" | grep -q "Signer #1 certificate DN" || { echo "::error::فشل التحقق من توقيع الـ APK"; exit 1; }
+
+      - name: Rename APK with version
+        run: |
+          set -e
+          VERSION=$(grep -m1 -E '^[[:space:]]*versionName[[:space:]]*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$VERSION" ]; then echo "::error::تعذّر قراءة versionName من app/build.gradle.kts"; exit 1; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "AylaSoft-v$VERSION.apk"
+          test -s "AylaSoft-v$VERSION.apk"
+          ls -la "AylaSoft-v$VERSION.apk"
+
       - name: Upload signed release APK
-        if: env.KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v4
         with:
-          name: AylaSoft-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: AylaSoft-v${{ env.VERSION }}
+          path: AylaSoft-v${{ env.VERSION }}.apk
           if-no-files-found: error

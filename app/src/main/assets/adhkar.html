@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>أذكار الصباح والمساء</title>
+<link rel="stylesheet" href="www/fonts/Almarai.css">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Almarai, system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+    background: linear-gradient(160deg, #15213B 0%, #2B5876 62%, #22476A 100%);
+    color: #fff;
+    min-height: 100vh;
+    direction: rtl;
+    padding: 18px 14px 34px;
+    padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px));
+  }
+  .wrap { max-width: 540px; margin: 0 auto; }
+
+  .hero { text-align: center; margin-bottom: 16px; }
+  .hero h1 { font-size: 22px; margin: 0 0 6px; font-weight: 800; letter-spacing: .2px; }
+  .hero p { margin: 0; font-size: 13px; opacity: .78; line-height: 1.8; }
+
+  .tabs {
+    display: flex;
+    gap: 8px;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 14px;
+    padding: 5px;
+    margin-bottom: 14px;
+  }
+  .tab {
+    flex: 1;
+    border: 0;
+    border-radius: 10px;
+    padding: 11px 8px;
+    background: transparent;
+    color: rgba(255,255,255,.82);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .2s, color .2s;
+  }
+  .tab.active { background: #00ACC1; color: #06222B; }
+
+  .progress-card {
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 16px;
+    padding: 12px 14px 14px;
+    margin-bottom: 14px;
+  }
+  .progress-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12.5px; margin-bottom: 8px; opacity: .92;
+  }
+  .progress-head strong { color: #7FE7F5; font-weight: 700; }
+  .progress {
+    height: 9px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden;
+  }
+  .progress .bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #00ACC1, #7FE7F5);
+    border-radius: 99px;
+    transition: width .25s ease;
+  }
+
+  .list { display: flex; flex-direction: column; gap: 10px; }
+
+  .card {
+    background: rgba(255,255,255,.09);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 16px;
+    padding: 13px 14px 11px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform .08s ease, background .2s, border-color .2s;
+  }
+  .card:active { transform: scale(.985); background: rgba(255,255,255,.13); }
+  .card.done {
+    background: rgba(0,172,193,.14);
+    border-color: rgba(0,172,193,.60);
+  }
+  .card.pop { animation: pop .32s ease; }
+  @keyframes pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+  .card-top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .num {
+    width: 24px; height: 24px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.14);
+    font-size: 12px; font-weight: 700; color: rgba(255,255,255,.9);
+  }
+  .count {
+    font-size: 12px; font-weight: 700;
+    padding: 4px 10px; border-radius: 99px;
+    background: rgba(0,172,193,.22);
+    border: 1px solid rgba(0,172,193,.45);
+    color: #B9F3FB;
+  }
+  .count.ok { background: rgba(0,172,193,.75); border-color: #00ACC1; color: #06222B; }
+  .text {
+    font-size: 17px; line-height: 2.05; font-weight: 500;
+    color: #F4FAFF; word-wrap: break-word;
+  }
+  .tap-hint {
+    margin-top: 6px; font-size: 11.5px; opacity: .60;
+  }
+
+  .done-banner {
+    display: none;
+    text-align: center;
+    margin-top: 12px;
+    padding: 13px 12px;
+    border-radius: 14px;
+    background: rgba(0,172,193,.18);
+    border: 1px solid rgba(0,172,193,.55);
+    color: #D8FBFF;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  .done-banner.show { display: block; }
+
+  .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .btn {
+    flex: 1;
+    border: 0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: #00ACC1;
+    color: #06222B;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .btn:active { background: #0097A7; }
+  .btn.ghost {
+    background: rgba(255,255,255,.08);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,.30);
+    font-weight: 700;
+  }
+
+  .reminder {
+    display: flex; align-items: center; gap: 12px;
+    margin-top: 16px;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 16px;
+    padding: 13px 14px;
+  }
+  .reminder-text { flex: 1; }
+  .reminder-text strong { display: block; font-size: 14px; margin-bottom: 3px; }
+  .reminder-text span { display: block; font-size: 12px; line-height: 1.8; opacity: .78; }
+  .switch {
+    border: 1px solid rgba(255,255,255,.28);
+    background: rgba(255,255,255,.08);
+    color: rgba(255,255,255,.85);
+    border-radius: 99px;
+    padding: 9px 16px;
+    min-width: 84px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .switch.on { background: #00ACC1; border-color: #00ACC1; color: #06222B; }
+
+  .vib-row { margin-top: 10px; text-align: center; }
+  .vib-btn {
+    border: 1px solid rgba(255,255,255,.22);
+    background: transparent;
+    color: rgba(255,255,255,.80);
+    border-radius: 99px;
+    padding: 7px 16px;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .hint {
+    margin-top: 14px;
+    font-size: 11.5px;
+    line-height: 1.9;
+    opacity: .62;
+    text-align: center;
+  }
+  .foot {
+    text-align: center;
+    font-size: 11px;
+    opacity: .55;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <h1>أذكار الصباح والمساء</h1>
+    <p>﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾</p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" id="tabMorning" data-tab="morning" role="tab">أذكار الصباح</button>
+    <button class="tab" id="tabEvening" data-tab="evening" role="tab">أذكار المساء</button>
+  </div>
+
+  <div class="progress-card">
+    <div class="progress-head">
+      <span id="progressTitle">أذكار الصباح</span>
+      <span><strong id="progressText">0 / 156</strong> · <span id="progressPct">0%</span></span>
+    </div>
+    <div class="progress"><div class="bar" id="progressBar"></div></div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <div class="done-banner" id="doneBanner">أحسنت! أتممت الأذكار بحمد الله، تقبّل الله منك.</div>
+
+  <div class="actions">
+    <button class="btn ghost" id="resetBtn">إعادة الضبط</button>
+  </div>
+
+  <div class="reminder">
+    <div class="reminder-text">
+      <strong>تذكير يومي</strong>
+      <span id="reminderInfo">تذكير يومي اختياري بأذكار الصباح (6 ص) والمساء (6 م).</span>
+    </div>
+    <button class="switch" id="reminderBtn" role="switch" aria-checked="false"><span>متوقف</span></button>
+  </div>
+
+  <div class="vib-row">
+    <button class="vib-btn" id="vibBtn">الاهتزاز: مفعّل</button>
+  </div>
+
+  <div class="hint">
+    اضغط على كل ذكر مرة لكل تكرار. يُحفظ تقدّمك تلقائياً حتى منتصف الليل.
+  </div>
+  <div class="foot">تصميم: Dr Ahmed Shawky</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var DATA = {
+    morning: [
+      { t: "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ", n: 1 },
+      { t: "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ", n: 3 },
+      { t: "قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ", n: 3 },
+      { t: "قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ", n: 3 },
+      { t: "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذَا الْيَوْمِ وَخَيْرَ مَا بَعْدَهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذَا الْيَوْمِ وَشَرِّ مَا بَعْدَهُ، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ", n: 1 },
+      { t: "اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ", n: 1 },
+      { t: "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ لَكَ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ", n: 1 },
+      { t: "اللَّهُمَّ إِنِّي أَصْبَحْتُ أُشْهِدُكَ، وَأُشْهِدُ حَمَلَةَ عَرْشِكَ، وَمَلَائِكَتَكَ، وَجَمِيعَ خَلْقِكَ، أَنَّكَ أَنْتَ اللَّهُ لَا إِلَٰهَ إِلَّا أَنْتَ وَحْدَكَ لَا شَرِيكَ لَكَ، وَأَنَّ مُحَمَّدًا عَبْدُكَ وَرَسُولُكَ", n: 4 },
+      { t: "حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ", n: 7 },
+      { t: "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ", n: 3 },
+      { t: "رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ ﷺ نَبِيًّا", n: 3 },
+      { t: "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ", n: 10 },
+      { t: "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", n: 10 },
+      { t: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", n: 100 },
+      { t: "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْكُفْرِ وَالْفَقْرِ، وَأَعُوذُ بِكَ مِنْ عَذَابِ الْقَبْرِ", n: 3 },
+      { t: "اللَّهُمَّ عَافِنِي فِي بَدَنِي، اللَّهُمَّ عَافِنِي فِي سَمْعِي، اللَّهُمَّ عَافِنِي فِي بَصَرِي، لَا إِلَٰهَ إِلَّا أَنْتَ", n: 3 }
+    ],
+    evening: [
+      { t: "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ", n: 1 },
+      { t: "قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ", n: 3 },
+      { t: "قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ", n: 3 },
+      { t: "قُلْ أَعُوذُ بِرَبِّ النَّاسِ ۝ مَلِكِ النَّاسِ ۝ إِلَٰهِ النَّاسِ ۝ مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ ۝ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ ۝ مِنَ الْجِنَّةِ وَالنَّاسِ", n: 3 },
+      { t: "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذِهِ اللَّيْلَةِ وَخَيْرَ مَا بَعْدَهَا، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذِهِ اللَّيْلَةِ وَشَرِّ مَا بَعْدَهَا، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ", n: 1 },
+      { t: "اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ", n: 1 },
+      { t: "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ لَكَ بِذَنْبِي، فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ", n: 1 },
+      { t: "اللَّهُمَّ إِنِّي أَمْسَيْتُ أُشْهِدُكَ، وَأُشْهِدُ حَمَلَةَ عَرْشِكَ، وَمَلَائِكَتَكَ، وَجَمِيعَ خَلْقِكَ، أَنَّكَ أَنْتَ اللَّهُ لَا إِلَٰهَ إِلَّا أَنْتَ وَحْدَكَ لَا شَرِيكَ لَكَ، وَأَنَّ مُحَمَّدًا عَبْدُكَ وَرَسُولُكَ", n: 4 },
+      { t: "حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ", n: 7 },
+      { t: "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ", n: 3 },
+      { t: "رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ ﷺ نَبِيًّا", n: 3 },
+      { t: "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ", n: 10 },
+      { t: "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", n: 10 },
+      { t: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", n: 100 },
+      { t: "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ", n: 3 },
+      { t: "اللَّهُمَّ عَافِنِي فِي بَدَنِي، اللَّهُمَّ عَافِنِي فِي سَمْعِي، اللَّهُمَّ عَافِنِي فِي بَصَرِي، لَا إِلَٰهَ إِلَّا أَنْتَ", n: 3 }
+    ]
+  };
+
+  var STORAGE_KEY = 'ayla_adhkar_v1';
+  var VIB_KEY = 'ayla_adhkar_vib';
+
+  var bridge = (typeof AylaAdhkar !== 'undefined' && AylaAdhkar) ? AylaAdhkar : null;
+
+  var state = { tab: 'morning' };
+
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
+  function freshRemaining() {
+    var r = {};
+    for (var k in DATA) {
+      if (Object.prototype.hasOwnProperty.call(DATA, k)) {
+        r[k] = DATA[k].map(function (it) { return it.n; });
+      }
+    }
+    return r;
+  }
+
+  var remaining;
+  try {
+    var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved && saved.date === todayKey() && saved.remaining
+        && saved.remaining.morning && saved.remaining.evening
+        && saved.remaining.morning.length === DATA.morning.length
+        && saved.remaining.evening.length === DATA.evening.length) {
+      remaining = saved.remaining;
+    } else {
+      remaining = freshRemaining();
+    }
+  } catch (e) {
+    remaining = freshRemaining();
+  }
+
+  var vibrationOn = true;
+  try {
+    var storedVib = localStorage.getItem(VIB_KEY);
+    if (storedVib !== null) { vibrationOn = storedVib === '1'; }
+  } catch (e) { /* تجاهل */ }
+
+  var reminderOn = false;
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ date: todayKey(), remaining: remaining }));
+    } catch (e) { /* تجاهل */ }
+  }
+
+  function vibrate(ms) {
+    if (!vibrationOn) { return; }
+    try {
+      if (bridge && bridge.vibrate) {
+        bridge.vibrate(ms);
+      } else if (navigator.vibrate) {
+        navigator.vibrate(ms);
+      }
+    } catch (e) { /* الاهتزاز اختياري */ }
+  }
+
+  function currentItems() { return DATA[state.tab]; }
+  function currentRemaining() { return remaining[state.tab]; }
+
+  function updateProgress() {
+    var items = currentItems(), rem = currentRemaining();
+    var total = 0, done = 0;
+    for (var i = 0; i < items.length; i++) {
+      total += items[i].n;
+      rem[i] = Math.max(0, Math.min(items[i].n, rem[i]));
+      done += items[i].n - rem[i];
+    }
+    var pct = total > 0 ? Math.round(done * 100 / total) : 0;
+    document.getElementById('progressBar').style.width = pct + '%';
+    document.getElementById('progressText').textContent = done + ' / ' + total;
+    document.getElementById('progressPct').textContent = pct + '%';
+    document.getElementById('progressTitle').textContent =
+      state.tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء';
+    document.getElementById('doneBanner').classList.toggle('show', total > 0 && done >= total);
+  }
+
+  function updateTabs() {
+    document.getElementById('tabMorning').classList.toggle('active', state.tab === 'morning');
+    document.getElementById('tabEvening').classList.toggle('active', state.tab === 'evening');
+  }
+
+  function updateCard(i) {
+    var card = document.querySelector('.card[data-i="' + i + '"]');
+    if (!card) { return; }
+    var left = Math.max(0, remaining[state.tab][i]);
+    var done = left <= 0;
+    card.classList.toggle('done', done);
+    var count = card.querySelector('.count');
+    count.textContent = done ? 'تم ✓' : ('المتبقي ' + left);
+    count.classList.toggle('ok', done);
+    var hint = card.querySelector('.tap-hint');
+    hint.textContent = done ? 'تم بحمد الله' : ('اضغط للعدّ · العدد ' + DATA[state.tab][i].n);
+    if (done) {
+      card.classList.remove('pop');
+      void card.offsetWidth;
+      card.classList.add('pop');
+    }
+  }
+
+  function renderList() {
+    var items = currentItems(), rem = currentRemaining();
+    var html = '';
+    for (var i = 0; i < items.length; i++) {
+      var left = Math.max(0, rem[i]);
+      var done = left <= 0;
+      html += '<div class="card' + (done ? ' done' : '') + '" data-i="' + i + '">'
+        + '<div class="card-top"><span class="num">' + (i + 1) + '</span>'
+        + '<span class="count' + (done ? ' ok' : '') + '">'
+        + (done ? 'تم ✓' : ('المتبقي ' + left)) + '</span></div>'
+        + '<div class="text">' + items[i].t + '</div>'
+        + '<div class="tap-hint">' + (done ? 'تم بحمد الله' : ('اضغط للعدّ · العدد ' + items[i].n)) + '</div>'
+        + '</div>';
+    }
+    document.getElementById('list').innerHTML = html;
+    updateProgress();
+  }
+
+  function tap(i) {
+    var items = currentItems();
+    if (i < 0 || i >= items.length) { return; }
+    if (remaining[state.tab][i] <= 0) { return; }
+    remaining[state.tab][i] -= 1;
+    var done = remaining[state.tab][i] <= 0;
+    save();
+    updateCard(i);
+    updateProgress();
+    vibrate(done ? 28 : 12);
+  }
+
+  function switchTab(tab) {
+    if (tab !== 'morning' && tab !== 'evening') { return; }
+    if (state.tab === tab) { return; }
+    state.tab = tab;
+    updateTabs();
+    renderList();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function resetCurrent() {
+    remaining[state.tab] = currentItems().map(function (it) { return it.n; });
+    save();
+    renderList();
+    vibrate(18);
+  }
+
+  function updateReminderUI() {
+    var btn = document.getElementById('reminderBtn');
+    btn.classList.toggle('on', reminderOn);
+    btn.setAttribute('aria-checked', reminderOn ? 'true' : 'false');
+    btn.querySelector('span').textContent = reminderOn ? 'مفعّل' : 'متوقف';
+    document.getElementById('reminderInfo').textContent = reminderOn
+      ? 'سيصلك تذكير يومياً الساعة 6:00 صباحاً و6:00 مساءً.'
+      : 'تذكير يومي اختياري بأذكار الصباح (6 ص) والمساء (6 م).';
+  }
+
+  function toggleReminder() {
+    var next = !reminderOn;
+    try {
+      if (bridge && bridge.setReminder) {
+        next = !!bridge.setReminder(next);
+      }
+    } catch (e) { /* تجاهل */ }
+    reminderOn = next;
+    updateReminderUI();
+    vibrate(15);
+  }
+
+  function updateVibUI() {
+    document.getElementById('vibBtn').textContent = 'الاهتزاز: ' + (vibrationOn ? 'مفعّل' : 'متوقف');
+  }
+
+  function toggleVibration() {
+    vibrationOn = !vibrationOn;
+    try { localStorage.setItem(VIB_KEY, vibrationOn ? '1' : '0'); } catch (e) { /* تجاهل */ }
+    updateVibUI();
+    if (vibrationOn) { vibrate(12); }
+  }
+
+  document.getElementById('tabMorning').addEventListener('click', function () { switchTab('morning'); });
+  document.getElementById('tabEvening').addEventListener('click', function () { switchTab('evening'); });
+
+  document.getElementById('list').addEventListener('click', function (event) {
+    var node = event.target;
+    var card = null;
+    while (node && node !== this) {
+      if (node.classList && node.classList.contains('card')) { card = node; break; }
+      node = node.parentNode;
+    }
+    if (!card) { return; }
+    tap(parseInt(card.getAttribute('data-i'), 10));
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', resetCurrent);
+  document.getElementById('reminderBtn').addEventListener('click', toggleReminder);
+  document.getElementById('vibBtn').addEventListener('click', toggleVibration);
+
+  try {
+    if (bridge && bridge.isReminderEnabled) {
+      reminderOn = !!bridge.isReminderEnabled();
+    }
+  } catch (e) { /* تجاهل */ }
+
+  updateTabs();
+  updateVibUI();
+  updateReminderUI();
+  renderList();
+})();
+</script>
+</body>
+</html>

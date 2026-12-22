@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Ayla Soft</string>
     <string name="loading">جارٍ التحميل…</string>
+    <string name="adhkar_title">أذكار الصباح والمساء</string>
 </resources>

@@ -13,14 +13,19 @@ import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.URLUtil;
@@ -35,6 +40,7 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
@@ -50,16 +56,17 @@ import java.io.InputStream;
  */
 public class MainActivity extends Activity {
 
-    private static final String PREFS = "ayla_prefs";
-    private static final String KEY_URL = "portal_url";
+    private static final String PREFS = AylaConfig.PREFS;
+    private static final String KEY_URL = AylaConfig.KEY_PORTAL_URL;
 
     /** صفحة الدخول على الراوتر — تُغيّر من القائمة عند الحاجة. */
-    private static final String DEFAULT_PORTAL = "http://192.168.0.1/login";
+    private static final String DEFAULT_PORTAL = AylaConfig.DEFAULT_PORTAL;
 
     private static final String OFFLINE_PAGE = "file:///android_asset/offline.html";
 
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_CAMERA = 2001;
+    private static final int REQ_NOTIFICATIONS = 3001;
 
     private WebView webView;
     private ProgressBar progress;
@@ -79,14 +86,53 @@ public class MainActivity extends Activity {
         webView = (WebView) findViewById(R.id.webview);
         progress = (ProgressBar) findViewById(R.id.progress);
 
+        applySystemBarInsets();
         configureWebView();
+        Notifications.createChannels(this);
         registerNetworkWatcher();
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
             loadPortal();
+            // فحص التحديثات تلقائياً (مرة كل 24 ساعة، وبصمت عند أي خطأ)
+            checkForUpdates(false);
+            askNotificationPermissionGently();
         }
+
+        if (AylaConfig.isLoginNotifyEnabled(this)) {
+            startMonitorService();
+            LoginCheckJobService.schedulePeriodic(this);
+        }
+    }
+
+    /**
+     * يضيف هامش شريط التنقل السفلي (Navigation Bar) إلى أسفل حاوية الصفحة حتى لا يُقصّ
+     * السطر السفلي «تصميم: Dr Ahmed Shawky». لا نلمس الهامش العلوي لأن شريط العنوان
+     * (ActionBar) يتعامل معه أصلاً، وتجنّباً لظهور فراغ إضافي أعلى الصفحة.
+     */
+    @SuppressLint("NewApi")
+    private void applySystemBarInsets() {
+        final View root = findViewById(R.id.root);
+        if (root == null) {
+            return;
+        }
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            int bottom;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                bottom = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).bottom;
+            } else {
+                //noinspection deprecation
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            if (view.getPaddingBottom() != bottom) {
+                view.setPadding(view.getPaddingLeft(), view.getPaddingTop(),
+                        view.getPaddingRight(), bottom);
+            }
+            return insets;
+        });
+        root.requestApplyInsets();
     }
 
     // ---------------------------------------------------------------- الصفحة
@@ -125,6 +171,8 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
+        // تثبيت حجم خط الصفحة حتى لا تتشوّه صفحة الراوتر على الهواتف ذات الخط الكبير
+        s.setTextZoom(100);
         s.setSupportZoom(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
@@ -134,7 +182,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setUserAgentString(s.getUserAgentString() + " AylaSoft/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " AylaSoft/" + BuildConfig.VERSION_NAME);
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
@@ -148,7 +196,8 @@ public class MainActivity extends Activity {
     /**
      * يحقن status_fix.js في صفحة الهوت سبوت لتعويض خلل القالب:
      * الخانات (رقم الكرت / المتبقي / الوقت / الاستهلاك) لا تُملأ لأن
-     * /status?var=callBack يرد HTML بدل JSON.
+     * /status?var=callBack يرد HTML بدل JSON، بالإضافة إلى إخفاء زر تحميل
+     * التطبيق داخل التطبيق فقط واستبدال الشريط السفلي.
      */
     private void injectStatusFix() {
         try {
@@ -363,16 +412,27 @@ public class MainActivity extends Activity {
 
     /** إعادة المحاولة تلقائياً عند الاتصال بشبكة واي فاي أثناء عرض صفحة الانقطاع. */
     private void registerNetworkWatcher() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            return;
-        }
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) {
             return;
         }
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override
+            public void onAvailable(Network network) {
+                if (AylaConfig.isLoginNotifyEnabled(MainActivity.this)) {
+                    LoginCheckJobService.scheduleNow(MainActivity.this);
+                }
+            }
+
+            @Override
             public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                if (caps == null) {
+                    return;
+                }
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        && AylaConfig.isLoginNotifyEnabled(MainActivity.this)) {
+                    LoginCheckJobService.scheduleNow(MainActivity.this);
+                }
                 if (!showingOffline || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
                     return;
                 }
@@ -385,9 +445,21 @@ public class MainActivity extends Activity {
             }
         };
         try {
-            cm.registerDefaultNetworkCallback(networkCallback);
+            // طلب خاص بالواي فاي فقط (متاح من API 21) حتى لا تتأثر إعادة المحاولة ببيانات الهاتف
+            NetworkRequest request = new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .build();
+            cm.registerNetworkCallback(request, networkCallback);
         } catch (Exception ignored) {
             networkCallback = null;
+        }
+    }
+
+    private void startMonitorService() {
+        try {
+            startService(new Intent(this, NetworkMonitorService.class));
+        } catch (Exception ignored) {
+            // بعض الأجهزة قد تمنع بدء الخدمة من الخلفية — الفحص الدوري يبقى يعمل
         }
     }
 
@@ -396,7 +468,25 @@ public class MainActivity extends Activity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.main_menu, menu);
+        syncCheckableMenu(menu);
         return true;
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        syncCheckableMenu(menu);
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    private void syncCheckableMenu(Menu menu) {
+        MenuItem notifyItem = menu.findItem(R.id.action_notify_login);
+        if (notifyItem != null) {
+            notifyItem.setChecked(AylaConfig.isLoginNotifyEnabled(this));
+        }
+        MenuItem reminderItem = menu.findItem(R.id.action_adhkar_reminder);
+        if (reminderItem != null) {
+            reminderItem.setChecked(AdhkarReminder.isEnabled(this));
+        }
     }
 
     @Override
@@ -414,11 +504,60 @@ public class MainActivity extends Activity {
             confirmClearSavedCard();
             return true;
         }
+        if (id == R.id.action_adhkar) {
+            startActivity(new Intent(this, AdhkarActivity.class));
+            return true;
+        }
+        if (id == R.id.action_adhkar_reminder) {
+            boolean enabled = !AdhkarReminder.isEnabled(this);
+            AdhkarReminder.setEnabled(this, enabled);
+            item.setChecked(enabled);
+            if (enabled) {
+                ensureNotificationPermission();
+                toast("تم تفعيل تذكير الأذكار يومياً 6 ص و6 م");
+            } else {
+                toast("تم إيقاف تذكير الأذكار");
+            }
+            return true;
+        }
+        if (id == R.id.action_notify_login) {
+            boolean enabled = !AylaConfig.isLoginNotifyEnabled(this);
+            AylaConfig.prefs(this).edit()
+                    .putBoolean(AylaConfig.KEY_NOTIFY_LOGIN, enabled)
+                    .apply();
+            item.setChecked(enabled);
+            applyLoginNotifySetting(enabled);
+            return true;
+        }
+        if (id == R.id.action_updates) {
+            checkForUpdates(true);
+            return true;
+        }
         if (id == R.id.action_about) {
             showAboutDialog();
             return true;
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    private void applyLoginNotifySetting(boolean enabled) {
+        if (enabled) {
+            ensureNotificationPermission();
+            startMonitorService();
+            LoginCheckJobService.schedulePeriodic(this);
+            LoginCheckJobService.scheduleNow(this);
+            toast("تم تشغيل إشعار الدخول التلقائي");
+            maybeShowBatteryHint();
+        } else {
+            try {
+                stopService(new Intent(this, NetworkMonitorService.class));
+            } catch (Exception ignored) {
+                // تجاهل
+            }
+            LoginCheckJobService.cancelAll(this);
+            Notifications.cancelLogin(this);
+            toast("تم إيقاف إشعار الدخول التلقائي");
+        }
     }
 
     private void showAddressDialog() {
@@ -476,6 +615,8 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    // ---------------------------------------------------------------- حول التطبيق
+
     private void showAboutDialog() {
         String version = "";
         try {
@@ -485,20 +626,179 @@ public class MainActivity extends Activity {
         } catch (PackageManager.NameNotFoundException ignored) {
             // تجاهل
         }
-        String message = "شبكة ظهر سند اللاسلكية\n"
-                + "Ayla Soft\n\n"
-                + "الإصدار: " + version + "\n\n"
-                + "للدعم والاشتراك:\n"
-                + "01022434447\n\n"
-                + "للدخول: اتصل بشبكة الواي فاي ثم أدخل رقم الكارت.";
-        new AlertDialog.Builder(this)
-                .setTitle("حول التطبيق")
-                .setMessage(message)
+
+        View view = getLayoutInflater().inflate(R.layout.dialog_about, null);
+        TextView versionView = (TextView) view.findViewById(R.id.about_version);
+        if (versionView != null) {
+            versionView.setText("الإصدار: " + version);
+        }
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
                 .setPositiveButton("حسناً", null)
+                .create();
+
+        View phoneView = view.findViewById(R.id.about_phone);
+        if (phoneView != null) {
+            phoneView.setOnClickListener(v -> {
+                dialog.dismiss();
+                dialSupport();
+            });
+        }
+        View callView = view.findViewById(R.id.about_call);
+        if (callView != null) {
+            callView.setOnClickListener(v -> {
+                dialog.dismiss();
+                dialSupport();
+            });
+        }
+        View whatsappView = view.findViewById(R.id.about_whatsapp);
+        if (whatsappView != null) {
+            whatsappView.setOnClickListener(v -> {
+                dialog.dismiss();
+                openExternally(Uri.parse(AylaConfig.WHATSAPP_URL));
+            });
+        }
+
+        dialog.show();
+        // فرض اتجاه RTL على كامل النافذة (بما فيها شريط الأزرار) حتى لو كانت لغة الجهاز غير عربية
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        }
+    }
+
+    /** يفتح شاشة الاتصال بالرقم مباشرة (ACTION_DIAL لا يحتاج صلاحية اتصال). */
+    private void dialSupport() {
+        try {
+            startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse(AylaConfig.SUPPORT_TEL)));
+        } catch (ActivityNotFoundException e) {
+            toast("لا يوجد تطبيق للاتصال بهذا الرقم");
+        }
+    }
+
+    // ---------------------------------------------------------------- الإشعارات
+
+    /** طلب لطيف لصلاحية الإشعارات في أندرويد 13 فأعلى (مرة واحدة فقط). */
+    private void askNotificationPermissionGently() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        if (Notifications.canPost(this)) {
+            return;
+        }
+        if (!AylaConfig.isLoginNotifyEnabled(this)) {
+            return;
+        }
+        if (prefs().getBoolean(AylaConfig.KEY_ASKED_NOTIFICATIONS, false)) {
+            return;
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("إشعارات التطبيق")
+                    .setMessage("يستخدم التطبيق الإشعارات لتنبيهك عند اتصالك بشبكة ظهر سند إذا لم تكن قد سجّلت الدخول بعد، ولتذكيرك بأذكار الصباح والمساء إن فعّلتها.\n\nيمكنك إيقافها في أي وقت من إعدادات التطبيق.")
+                    .setPositiveButton("السماح", (dialog, which) -> {
+                        prefs().edit().putBoolean(AylaConfig.KEY_ASKED_NOTIFICATIONS, true).apply();
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+                    })
+                    .setNegativeButton("لاحقاً", (dialog, which) -> {
+                        prefs().edit().putBoolean(AylaConfig.KEY_ASKED_NOTIFICATIONS, true).apply();
+                        maybeShowBatteryHint();
+                    })
+                    .show();
+        }, 1200L);
+    }
+
+    /** طلب الصلاحية عند تشغيل خيار الإشعار من القائمة بشكل صريح. */
+    private void ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+    }
+
+    /** تلميح اختياري: إيقاف قيود البطارية لضمان ظهور الإشعار فوراً في الخلفية. */
+    private void maybeShowBatteryHint() {
+        if (prefs().getBoolean(AylaConfig.KEY_BATTERY_HINT_SHOWN, false)) {
+            return;
+        }
+        prefs().edit().putBoolean(AylaConfig.KEY_BATTERY_HINT_SHOWN, true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("لضمان ظهور الإشعار فوراً")
+                .setMessage("قد يؤخّر نظام أندرويد الإشعارات في الخلفية لتوفير البطارية.\n\nلتظهر إشعارات الدخول والأذكار فوراً، يمكنك السماح لهذا التطبيق بالعمل في الخلفية من إعدادات تحسين البطارية.")
+                .setPositiveButton("فتح الإعدادات", (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    } catch (Exception e) {
+                        toast("الإعدادات ← البطارية ← تحسين البطارية ← Ayla Soft ← غير مقيّد");
+                    }
+                })
+                .setNegativeButton("لاحقاً", null)
+                .show();
+    }
+
+    // ---------------------------------------------------------------- التحديثات
+
+    private void checkForUpdates(final boolean manual) {
+        UpdateChecker.check(this, manual, new UpdateChecker.Callback() {
+            @Override
+            public void onUpdateAvailable(String versionName, String notes, String apkUrl) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                showUpdateDialog(versionName, notes, apkUrl);
+            }
+
+            @Override
+            public void onNoUpdate(boolean wasManual, boolean newerWithoutLink) {
+                if (wasManual) {
+                    toast(newerWithoutLink
+                            ? "يتوفر إصدار جديد لكن رابط التحميل غير جاهز بعد"
+                            : "أنت على أحدث إصدار بالفعل");
+                }
+            }
+
+            @Override
+            public void onError(boolean wasManual) {
+                if (wasManual) {
+                    toast("تعذّر التحقق من التحديثات — تحقق من اتصالك بالإنترنت");
+                }
+            }
+        });
+    }
+
+    private void showUpdateDialog(String versionName, String notes, String apkUrl) {
+        if (isFinishing() || isDestroyed() || apkUrl == null || apkUrl.trim().isEmpty()) {
+            return;
+        }
+        String title = "يتوفر إصدار جديد" + (versionName == null || versionName.isEmpty() ? "" : " " + versionName);
+        String body = (notes == null || notes.isEmpty() ? "يتوفر تحديث جديد للتطبيق." : notes)
+                + "\n\nهل تريد تحميل التحديث الآن؟";
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(body)
+                .setPositiveButton("تحميل التحديث", (dialog, which) ->
+                        openExternally(Uri.parse(apkUrl.trim())))
+                .setNegativeButton("لاحقاً", null)
                 .show();
     }
 
     // ---------------------------------------------------------------- دورة الحياة
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        // فتح التطبيق من الإشعار: إن كنا على صفحة الانقطاع نُعيد تحميل الصفحة
+        if (showingOffline) {
+            loadPortal();
+        }
+    }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -526,6 +826,21 @@ public class MainActivity extends Activity {
                 pendingPermissionRequest.deny();
             }
             pendingPermissionRequest = null;
+            return;
+        }
+        if (requestCode == REQ_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                if (AylaConfig.isLoginNotifyEnabled(this)) {
+                    LoginCheckJobService.schedulePeriodic(this);
+                    LoginCheckJobService.scheduleNow(this);
+                }
+                toast("تم تفعيل الإشعارات");
+                maybeShowBatteryHint();
+            } else {
+                toast("لن تظهر الإشعارات بدون صلاحية الإشعارات");
+            }
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);

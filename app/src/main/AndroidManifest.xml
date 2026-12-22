@@ -4,6 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- إشعارات أندرويد 13 فأعلى (إشعار الدخول + تذكير الأذكار) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- اهتزاز خفيف عند عدّ الأذكار -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- إعادة جدولة تذكير الأذكار/فحص الشبكة بعد إعادة التشغيل -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -30,6 +36,39 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".AdhkarActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:label="@string/adhkar_title"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- مراقب اتصال الواي فاي (خفيف، بلا واجهة) -->
+        <service
+            android:name=".NetworkMonitorService"
+            android:exported="false" />
+
+        <!-- فحص الدخول الدوري/الفوري عبر JobScheduler -->
+        <service
+            android:name=".LoginCheckJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- إشعار انتهاء وقت ذكر الصباح أو المساء -->
+        <receiver
+            android:name=".AdhkarReminderReceiver"
+            android:exported="false" />
+
+        <!-- إعادة الجدولة بعد إعادة تشغيل الجهاز أو تحديث التطبيق -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

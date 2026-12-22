@@ -14,6 +14,82 @@
 (function () {
     'use strict';
 
+    /* ---------- إخفاء زر «حمل التطبيق / للتحميل اضغط هنا» داخل التطبيق فقط ----------
+     * يبقى الزر ظاهراً للمتصفحات العادية على الراوتر.
+     * أي <a> يشير إلى mediafire.com أو يحتوي على AylaSoft → نخفي الـ div الأب المباشر.
+     */
+    (function hideAppDownload() {
+        if (window.__aylaHideDownload) {
+            return;
+        }
+        window.__aylaHideDownload = true;
+
+        function hasAylaSoft(value) {
+            var v = (value || '').toLowerCase();
+            return v.indexOf('aylasoft') !== -1 || v.indexOf('ayla soft') !== -1;
+        }
+
+        function matches(anchor) {
+            var href = anchor.getAttribute('href') || '';
+            var text = anchor.textContent || '';
+            if (href.toLowerCase().indexOf('mediafire.com') !== -1) {
+                return true;
+            }
+            return hasAylaSoft(href) || hasAylaSoft(text);
+        }
+
+        function hide() {
+            var anchors;
+            try {
+                anchors = document.querySelectorAll('a');
+            } catch (e) {
+                return;
+            }
+            for (var i = 0; i < anchors.length; i++) {
+                var a = anchors[i];
+                if (!matches(a)) {
+                    continue;
+                }
+                var box = a.parentElement;
+                if (box && box.tagName === 'DIV') {
+                    box.style.display = 'none';
+                } else {
+                    a.style.display = 'none';
+                }
+            }
+        }
+
+        var scheduled = false;
+        function scheduleHide() {
+            if (scheduled) {
+                return;
+            }
+            scheduled = true;
+            setTimeout(function () {
+                scheduled = false;
+                hide();
+            }, 150);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', hide);
+        }
+        hide();
+
+        // مراقبة خفيفة لأي تحديث للصفحة دون إعادة تحميل (مثل تحديث حالة الدخول)
+        if (window.MutationObserver) {
+            try {
+                var target = document.documentElement || document.body || document;
+                if (target) {
+                    var observer = new MutationObserver(scheduleHide);
+                    observer.observe(target, { childList: true, subtree: true });
+                }
+            } catch (e) {
+                // تجاهل
+            }
+        }
+    })();
+
     /* ---------- 0) الشريط السفلي: إزالة «تصميم : MikroTechnique / @Eiyuu8» ---------- */
     (function fixFooter() {
         if (window.__aylaFooterFix) {
