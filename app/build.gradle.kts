@@ -43,6 +43,9 @@ android {
                 storePassword = envKeystorePassword
                 keyAlias = envKeyAlias
                 keyPassword = envKeyPassword
+                // minSdk = 23 (< 24): أندرويد 6/7 يتطلب توقيع V1 (JAR) وإلا رفض التثبيت
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }

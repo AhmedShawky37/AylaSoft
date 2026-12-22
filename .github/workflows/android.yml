@@ -88,6 +88,14 @@ jobs:
             ls -la app/build/outputs/apk/release || true
             exit 1
           fi
+
+          MIN_SDK=$(grep -m1 -E '^[[:space:]]*minSdk[[:space:]]*=' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          if [ -z "$MIN_SDK" ]; then
+            echo "::error::تعذّر قراءة minSdk من app/build.gradle.kts."
+            exit 1
+          fi
+          echo "minSdk = $MIN_SDK"
+
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
             echo "::error::لم يُعثر على Android SDK (ANDROID_HOME / ANDROID_SDK_ROOT)."
@@ -98,13 +106,56 @@ jobs:
             echo "::error::لم يُعثر على apksigner داخل build-tools."
             exit 1
           fi
-          CERTS=$("$APKSIGNER" verify --print-certs "$APK")
-          echo "$CERTS"
-          if echo "$CERTS" | grep -qi "CN=Android Debug"; then
+          echo "apksigner: $APKSIGNER"
+
+          # لا نستخدم --Werr: تحذيرات META-INF/... not protected by signature طبيعية
+          # ولا تعني فشل التوقيع. الحكم القاطع هو exit code الخاص بـ apksigner.
+          set +e
+          VERIFY_OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)
+          VERIFY_STATUS=$?
+          set -e
+          echo "$VERIFY_OUT"
+
+          if [ "$VERIFY_STATUS" -ne 0 ]; then
+            echo "::error::apksigner verify فشل (exit $VERIFY_STATUS) — توقيع الـ APK غير سليم."
+            echo "$VERIFY_OUT" | grep -iE 'ERROR:|DOES NOT VERIFY' | head -n 10 || true
+            exit 1
+          fi
+
+          # رفض مفتاح debug بأي صيغة إخراج
+          if echo "$VERIFY_OUT" | grep -qiE 'CN=Android Debug'; then
             echo "::error::الـ APK موقّع بمفتاح debug — هذا ممنوع. استخدم مفتاح الإصدار الخاص بك."
             exit 1
           fi
-          echo "$CERTS" | grep -q "Signer #1 certificate DN" || { echo "::error::فشل التحقق من توقيع الـ APK"; exit 1; }
+
+          # صيغ apksigner تختلف: "Signer #1 certificate DN:" (قديمة) أو "V2 Signer: certificate DN:" (حديثة)
+          DN_LINES=$(echo "$VERIFY_OUT" | grep -iE 'certificate DN:' || true)
+          if [ -z "$DN_LINES" ]; then
+            echo "::error::لم يُطبع أي سطر شهادة موقّع (certificate DN:) من apksigner — تعذّر تأكيد هوية الموقّع."
+            echo "$VERIFY_OUT" | tail -n 20
+            exit 1
+          fi
+          echo "--- Signer certificates ---"
+          echo "$DN_LINES"
+          echo "$VERIFY_OUT" | grep -iE 'certificate SHA-256 digest:' || true
+
+          # minSdk < 24 يستلزم توقيع V1 (JAR) وإلا رفضت أندرويد 6/7 التثبيت
+          if [ "$MIN_SDK" -lt 24 ]; then
+            if ! command -v jar >/dev/null 2>&1; then
+              echo "::error::أداة jar غير متوفرة (JDK) — تعذّر التحقق من توقيع V1."
+              exit 1
+            fi
+            ENTRIES=$(jar tf "$APK")
+            HAS_SF=$(echo "$ENTRIES" | grep -cE '^META-INF/[^/]+\.SF$' || true)
+            HAS_BLOCK=$(echo "$ENTRIES" | grep -ciE '^META-INF/[^/]+\.(RSA|DSA|EC)$' || true)
+            if [ "$HAS_SF" -eq 0 ] || [ "$HAS_BLOCK" -eq 0 ]; then
+              echo "::error::الـ APK بلا توقيع V1 (JAR) بينما minSdk=$MIN_SDK (< 24) — أجهزة أندرويد 6/7 سترفض التثبيت. فعّل enableV1Signing = true في signingConfigs.release."
+              exit 1
+            fi
+            echo "V1 (JAR) signature present: META-INF/*.SF + META-INF/*.(RSA|DSA|EC) — متوافق مع minSdk=$MIN_SDK"
+          fi
+
+          echo "APK signature verified successfully (release key, not debug)."
 
       - name: Rename APK with version
         run: |
