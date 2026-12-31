@@ -6,15 +6,19 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -28,11 +32,13 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
+import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
@@ -44,6 +50,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -68,14 +75,43 @@ public class MainActivity extends Activity {
     private static final int REQ_CAMERA = 2001;
     private static final int REQ_NOTIFICATIONS = 3001;
 
+    /** مهلة ظهور شاشة الخطأ عند تعذّر الوصول إلى الراوتر (4 ثوانٍ). */
+    private static final long LOAD_TIMEOUT_MS = 4000L;
+
+    private static final String UPDATE_APK_NAME = "AylaSoft-update.apk";
+
     private WebView webView;
     private ProgressBar progress;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingPermissionRequest;
 
     private boolean showingOffline = false;
+    private boolean pageVerified = false;
+    private boolean timeoutArmed = false;
+    private boolean firstResume = true;
     private long lastAutoRetry = 0L;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private BroadcastReceiver downloadReceiver;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private final Runnable loadTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!showingOffline && !pageVerified) {
+                showOfflinePage("timeout");
+            }
+        }
+    };
+
+    /** متابعة دورية خفيفة: إذا ظهرت لوحة الحالة داخل نفس الصفحة (بعد تسجيل الدخول) نلغي الإشعار. */
+    private final Runnable statusPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            checkStatusPageShown();
+            mainHandler.postDelayed(this, 2500L);
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -90,6 +126,7 @@ public class MainActivity extends Activity {
         configureWebView();
         Notifications.createChannels(this);
         registerNetworkWatcher();
+        registerDownloadReceiver();
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
@@ -147,16 +184,58 @@ public class MainActivity extends Activity {
     }
 
     private void loadPortal() {
+        loadUrlChecked(portalUrl());
+    }
+
+    /**
+     * يفتح صفحة الهوت سبوت مع فحص مسبق فوري:
+     * - بلا واي فاي (4G مثلاً) => شاشة الخطأ مباشرة دون شاشة بيضاء.
+     * - مع واي فاي => مؤقّت 4 ثوانٍ يظهر شاشة الخطأ إن لم تكتمل الصفحة.
+     */
+    private void loadUrlChecked(String url) {
+        mainHandler.removeCallbacks(loadTimeoutRunnable);
+        timeoutArmed = false;
+        if (!isOnWifi()) {
+            showOfflinePage("nowifi");
+            return;
+        }
         showingOffline = false;
-        webView.loadUrl(portalUrl());
+        pageVerified = false;
+        armLoadTimeout();
+        webView.loadUrl(url);
+    }
+
+    /** يبدأ مؤقّت 4 ثوانٍ لظهور شاشة الخطأ إن لم تكتمل الصفحة (لا يُعاد ضبطه مع التحويلات). */
+    private void armLoadTimeout() {
+        if (timeoutArmed) {
+            return;
+        }
+        timeoutArmed = true;
+        mainHandler.postDelayed(loadTimeoutRunnable, LOAD_TIMEOUT_MS);
+    }
+
+    private void cancelLoadTimeout() {
+        timeoutArmed = false;
+        mainHandler.removeCallbacks(loadTimeoutRunnable);
     }
 
     /** صفحة محلية تُعرض عند تعذّر الوصول إلى الراوتر. */
     private void showOfflinePage() {
+        showOfflinePage(isOnWifi() ? "unreachable" : "nowifi");
+    }
+
+    /** صفحة الخطأ المصممة مع سبب واضح (nowifi / unreachable / notayla / timeout / http / ssl). */
+    private void showOfflinePage(String reason) {
+        cancelLoadTimeout();
+        pageVerified = true;
         showingOffline = true;
+        if (progress != null) {
+            progress.setVisibility(View.GONE);
+        }
         String url = OFFLINE_PAGE
                 + "?portal=" + Uri.encode(portalUrl())
-                + "&wifi=" + (isOnWifi() ? "1" : "0");
+                + "&wifi=" + (isOnWifi() ? "1" : "0")
+                + "&reason=" + Uri.encode(reason == null ? "unreachable" : reason);
         webView.loadUrl(url);
         webView.clearHistory();
     }
@@ -187,6 +266,8 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
+        // خلفية WebView داكنة بلون الثيم لمنع الشاشة البيضاء أثناء التحميل أو الخطأ
+        webView.setBackgroundColor(0xFF15213B);
         webView.setWebViewClient(new Client());
         webView.setWebChromeClient(new Chrome());
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) ->
@@ -230,9 +311,19 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-            progress.setVisibility(View.VISIBLE);
             if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-                showingOffline = false;
+                progress.setVisibility(View.VISIBLE);
+                if (isPortalUrl(url)) {
+                    if (!showingOffline) {
+                        pageVerified = false;
+                        armLoadTimeout();
+                    }
+                }
+            } else {
+                progress.setVisibility(View.GONE);
+                if (url != null && url.startsWith("file:///android_asset/offline.html")) {
+                    showingOffline = true;
+                }
             }
         }
 
@@ -247,22 +338,150 @@ public class MainActivity extends Activity {
         public void onPageFinished(WebView view, String url) {
             progress.setVisibility(View.GONE);
             if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                cancelLoadTimeout();
                 injectStatusFix();
+                if (isPortalUrl(url)) {
+                    verifyPortalPage();
+                } else {
+                    pageVerified = true;
+                }
+            } else if (url != null && url.startsWith("file:///android_asset/offline.html")) {
+                cancelLoadTimeout();
+                pageVerified = true;
             }
         }
 
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (request.isForMainFrame()) {
-                showOfflinePage();
+            if (request != null && request.isForMainFrame()) {
+                handleMainFrameFailure(request.getUrl() == null ? null : request.getUrl().toString());
             }
         }
 
         @Override
-        @SuppressWarnings("deprecation")
-        public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-            showOfflinePage();
+        public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+            if (request != null && request.isForMainFrame() && errorResponse != null
+                    && errorResponse.getStatusCode() >= 400) {
+                handleMainFrameFailure(request.getUrl() == null ? null : request.getUrl().toString());
+            }
         }
+
+        @Override
+        public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+            if (handler != null) {
+                handler.cancel();
+            }
+            handleMainFrameFailure(error == null || error.getUrl() == null ? null : error.getUrl());
+        }
+    }
+
+    /** هل الرابط الحالي هو صفحة الهوت سبوت على مضيف الراوتر المحفوظ؟ */
+    private boolean isPortalUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        Uri uri = Uri.parse(url);
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        if (!scheme.equals("http") && !scheme.equals("https")) {
+            return false;
+        }
+        String host = uri.getHost();
+        return host != null && host.equalsIgnoreCase(AylaConfig.portalHost(this));
+    }
+
+    /** أي خطأ في الإطار الرئيسي (أو انتهاء المهلة) يعرض شاشة الخطأ المصممة فوراً. */
+    private void handleMainFrameFailure(String failingUrl) {
+        if (showingOffline) {
+            return;
+        }
+        if (failingUrl != null && (failingUrl.startsWith("file:") || failingUrl.startsWith("about:"))) {
+            return;
+        }
+        showOfflinePage(isOnWifi() ? "unreachable" : "nowifi");
+    }
+
+    /**
+     * يتحقق بعد اكتمال تحميل صفحة الهوت سبوت من:
+     * - أن الصفحة تخص شبكة آيلا سوفت/ظهر سند (وإلا تُعرض شاشة الخطأ "ليست الشبكة الصحيحة").
+     * - أن الصفحة صفحة حالة/مسجّل دخول => إلغاء إشعار الدخول إن كان ظاهراً.
+     */
+    private void verifyPortalPage() {
+        if (showingOffline || webView == null) {
+            return;
+        }
+        String host = AylaConfig.portalHost(this).replace("\\", "\\\\").replace("'", "\\'");
+        String js = "(function(){"
+                + "var h=(document.documentElement?document.documentElement.outerHTML:'').toLowerCase();"
+                + "var host=(location.hostname||'').toLowerCase();"
+                + "var path=(location.pathname||'').toLowerCase();"
+                + "var ayla=h.indexOf('ayla')>=0||h.indexOf('آيلا')>=0||h.indexOf('ايلا')>=0||h.indexOf('ظهر سند')>=0||h.indexOf('zahr')>=0;"
+                + "if(host==='" + host + "'&&(path.indexOf('/status')>=0||path.indexOf('/logout')>=0))return '2';"
+                + "if(!ayla){"
+                + "var rd=/location(\\.href)?\\s*=/.test(h)||!!document.querySelector('meta[http-equiv=\"refresh\"]');"
+                + "return rd?'3':'0';}"
+                + "var st=path.indexOf('/status')>=0||path.indexOf('/logout')>=0;"
+                + "var el=document.getElementById('status');"
+                + "if(el){var d=el.style.display;if(!d&&window.getComputedStyle)d=getComputedStyle(el).display;"
+                + "if((el.classList&&el.classList.contains('active'))||d==='block')st=true;}"
+                + "return st?'2':'1';})()";
+        webView.evaluateJavascript(js, value -> {
+            if (showingOffline) {
+                return;
+            }
+            String code = decodeJsString(value);
+            if (code.isEmpty() || "null".equals(code)) {
+                return;
+            }
+            if ("3".equals(code)) {
+                // صفحة تحويل (login.html -> index.html): ننتظر الصفحة التالية ونُبقي مؤقّت المهلة
+                armLoadTimeout();
+                return;
+            }
+            pageVerified = true;
+            cancelLoadTimeout();
+            if ("0".equals(code)) {
+                showOfflinePage("notayla");
+            } else if ("2".equals(code)) {
+                LoginNotifier.markLoggedIn(MainActivity.this);
+            }
+        });
+    }
+
+    /** يفحص إن كانت صفحة الحالة/تسجيل الدخول الناجح ظاهرة الآن في WebView فيلغي إشعار الدخول. */
+    private void checkStatusPageShown() {
+        if (webView == null || showingOffline) {
+            return;
+        }
+        String current = webView.getUrl();
+        if (current == null || !current.startsWith("http")) {
+            return;
+        }
+        if (!isPortalUrl(current)) {
+            return;
+        }
+        String js = "(function(){"
+                + "var p=(location.pathname||'').toLowerCase();"
+                + "if(p.indexOf('/status')>=0||p.indexOf('/logout')>=0)return '1';"
+                + "var el=document.getElementById('status');if(!el)return '0';"
+                + "var d=el.style.display;if(!d&&window.getComputedStyle)d=getComputedStyle(el).display;"
+                + "return ((el.classList&&el.classList.contains('active'))||d==='block')?'1':'0';})()";
+        webView.evaluateJavascript(js, value -> {
+            if ("1".equals(decodeJsString(value)) && !showingOffline) {
+                LoginNotifier.markLoggedIn(MainActivity.this);
+            }
+        });
+    }
+
+    /** يفكّ ترميز نتيجة evaluateJavascript النصية (مثل "\"2\"" => 2). */
+    private static String decodeJsString(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String value = raw.trim();
+        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+            value = value.substring(1, value.length() - 1);
+        }
+        return value.replace("\\\"", "\"").trim();
     }
 
     private class Chrome extends WebChromeClient {
@@ -338,9 +557,32 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 return false;
+            case "aylasoft": {
+                // أوامر من صفحة الخطأ المحلية (offline.html) إلى التطبيق
+                String action = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+                if ("retry".equals(action)) {
+                    loadPortal();
+                } else if ("wifi-settings".equals(action)) {
+                    openWifiSettings();
+                }
+                return true;
+            }
             default:
                 openExternally(uri);
                 return true;
+        }
+    }
+
+    /** فتح إعدادات الواي فاي في النظام. */
+    private void openWifiSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+            } catch (Exception ignored) {
+                toast("افتح الإعدادات ← الواي فاي واتصل بشبكة ظهر سند");
+            }
         }
     }
 
@@ -442,6 +684,15 @@ public class MainActivity extends Activity {
                 }
                 lastAutoRetry = now;
                 runOnUiThread(MainActivity.this::loadPortal);
+            }
+
+            @Override
+            public void onLost(Network network) {
+                try {
+                    LoginNotifier.onWifiLost(getApplicationContext(), network);
+                } catch (Exception ignored) {
+                    // تجاهل
+                }
             }
         };
         try {
@@ -555,7 +806,7 @@ public class MainActivity extends Activity {
                 // تجاهل
             }
             LoginCheckJobService.cancelAll(this);
-            Notifications.cancelLogin(this);
+            LoginNotifier.markLoggedIn(this);
             toast("تم إيقاف إشعار الدخول التلقائي");
         }
     }
@@ -588,7 +839,7 @@ public class MainActivity extends Activity {
                         url = "http://" + url;
                     }
                     prefs().edit().putString(KEY_URL, url).apply();
-                    webView.loadUrl(url);
+                    loadUrlChecked(url);
                 })
                 .setNeutralButton("الافتراضي", (dialog, which) -> {
                     prefs().edit().remove(KEY_URL).apply();
@@ -783,9 +1034,198 @@ public class MainActivity extends Activity {
                 .setTitle(title)
                 .setMessage(body)
                 .setPositiveButton("تحميل التحديث", (dialog, which) ->
-                        openExternally(Uri.parse(apkUrl.trim())))
+                        startUpdateDownload(apkUrl.trim()))
                 .setNegativeButton("لاحقاً", null)
                 .show();
+    }
+
+    // ---------------------------------------------------------------- تثبيت التحديث
+
+    /** هل يُسمح لهذا التطبيق بتثبيت حزم (أندرويد 8 فأعلى)؟ */
+    private boolean canInstallPackages() {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                || getPackageManager().canRequestPackageInstalls();
+    }
+
+    /** توجيه المستخدم لشاشة السماح بالتثبيت من هذا المصدر (أندرويد 8 فأعلى). */
+    private void requestInstallPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        try {
+            startActivity(new Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
+            toast("اسمح بتثبيت التطبيقات من هذا المصدر ثم ارجع لمتابعة التحديث");
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+            } catch (Exception ignored) {
+                // تجاهل
+            }
+            toast("فعّل «تثبيت تطبيقات غير معروفة» لهذا التطبيق ثم أعد المحاولة");
+        }
+    }
+
+    /** يبدأ تنزيل ملف التحديث عبر DownloadManager (يتعامل مع تحويلات GitHub Releases). */
+    private void startUpdateDownload(String apkUrl) {
+        if (apkUrl == null || apkUrl.trim().isEmpty()) {
+            return;
+        }
+        if (!canInstallPackages()) {
+            prefs().edit().putString(AylaConfig.KEY_UPDATE_PENDING_URL, apkUrl.trim()).apply();
+            requestInstallPermission();
+            return;
+        }
+        try {
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm == null) {
+                toast("تعذّر بدء تنزيل التحديث");
+                return;
+            }
+            try {
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (dir != null) {
+                    File old = new File(dir, UPDATE_APK_NAME);
+                    if (old.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        old.delete();
+                    }
+                }
+            } catch (Exception ignored) {
+                // تجاهل
+            }
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(apkUrl.trim()));
+            request.setMimeType("application/vnd.android.package-archive");
+            request.setTitle("تحديث Ayla Soft");
+            request.setDescription("جارٍ تنزيل التحديث…");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, UPDATE_APK_NAME);
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(false);
+            long id = dm.enqueue(request);
+            prefs().edit()
+                    .putLong(AylaConfig.KEY_UPDATE_DOWNLOAD_ID, id)
+                    .remove(AylaConfig.KEY_UPDATE_PENDING_URL)
+                    .apply();
+            toast("جارٍ تنزيل التحديث…");
+        } catch (Exception e) {
+            toast("تعذّر بدء تنزيل التحديث — تحقق من اتصالك بالإنترنت");
+        }
+    }
+
+    /** استلام إشعار اكتمال التنزيل (حتى لو أُعيد إنشاء الواجهة أثناء التنزيل). */
+    private void registerDownloadReceiver() {
+        if (downloadReceiver != null) {
+            return;
+        }
+        downloadReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null || !DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) {
+                    return;
+                }
+                long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
+                if (id <= 0L) {
+                    return;
+                }
+                long saved = prefs().getLong(AylaConfig.KEY_UPDATE_DOWNLOAD_ID, -1L);
+                if (id == saved) {
+                    checkDownloadStatus(id);
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(downloadReceiver, filter);
+            }
+        } catch (Exception ignored) {
+            downloadReceiver = null;
+        }
+    }
+
+    /** يفحص حالة التنزيل: إن اكتمل يفتح مثبّت الحزم، وإن فشل يُخبر المستخدم. */
+    private void checkDownloadStatus(long id) {
+        DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        if (dm == null) {
+            return;
+        }
+        Cursor cursor = null;
+        try {
+            cursor = dm.query(new DownloadManager.Query().setFilterById(id));
+            if (cursor == null || !cursor.moveToFirst()) {
+                prefs().edit().remove(AylaConfig.KEY_UPDATE_DOWNLOAD_ID).apply();
+                return;
+            }
+            int col = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+            int status = col >= 0 ? cursor.getInt(col) : DownloadManager.STATUS_FAILED;
+            if (status == DownloadManager.STATUS_RUNNING || status == DownloadManager.STATUS_PENDING
+                    || status == DownloadManager.STATUS_PAUSED) {
+                return;
+            }
+            prefs().edit().remove(AylaConfig.KEY_UPDATE_DOWNLOAD_ID).apply();
+            if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                Uri uri = dm.getUriForDownloadedFile(id);
+                if (uri != null) {
+                    installApkUri(uri);
+                } else {
+                    toast("اكتمل التنزيل لكن تعذّر فتح ملف التحديث");
+                }
+            } else {
+                toast("تعذّر تنزيل التحديث — تحقق من اتصالك بالإنترنت ثم أعد المحاولة");
+            }
+        } catch (Exception e) {
+            toast("تعذّر التحقق من ملف التحديث");
+        } finally {
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (Exception ignored) {
+                    // تجاهل
+                }
+            }
+        }
+    }
+
+    /** يفتح مثبّت الحزم لملف APK؛ وإن لزم إذن التثبيت يوجّه المستخدم ثم يكمل تلقائياً عند العودة. */
+    private void installApkUri(Uri uri) {
+        if (uri == null) {
+            return;
+        }
+        if (!canInstallPackages()) {
+            prefs().edit().putString(AylaConfig.KEY_UPDATE_PENDING_APK, uri.toString()).apply();
+            requestInstallPermission();
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            toast("تعذّر فتح مثبّت الحزم على هذا الجهاز");
+        }
+    }
+
+    /** استئناف خطوات التحديث المعلّقة بعد العودة من شاشة السماح بالتثبيت. */
+    private void resumePendingUpdate() {
+        String pendingUrl = prefs().getString(AylaConfig.KEY_UPDATE_PENDING_URL, "");
+        if (pendingUrl != null && !pendingUrl.isEmpty() && canInstallPackages()) {
+            prefs().edit().remove(AylaConfig.KEY_UPDATE_PENDING_URL).apply();
+            startUpdateDownload(pendingUrl);
+        }
+        String pendingApk = prefs().getString(AylaConfig.KEY_UPDATE_PENDING_APK, "");
+        if (pendingApk != null && !pendingApk.isEmpty() && canInstallPackages()) {
+            prefs().edit().remove(AylaConfig.KEY_UPDATE_PENDING_APK).apply();
+            installApkUri(Uri.parse(pendingApk));
+        }
+        long downloadId = prefs().getLong(AylaConfig.KEY_UPDATE_DOWNLOAD_ID, -1L);
+        if (downloadId > 0L) {
+            checkDownloadStatus(downloadId);
+        }
     }
 
     // ---------------------------------------------------------------- دورة الحياة
@@ -864,7 +1304,31 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.onResume();
+        }
+        // فحص آمن عند عودة التطبيق للواجهة (بعد تغيّر الواي فاي أو تسجيل الدخول من مكان آخر)
+        if (AylaConfig.isLoginNotifyEnabled(this)) {
+            LoginNotifier.checkAsync(this);
+        }
+        mainHandler.removeCallbacks(statusPollRunnable);
+        mainHandler.postDelayed(statusPollRunnable, 2500L);
+        if (!firstResume) {
+            // عودة من إعدادات الواي فاي أثناء عرض شاشة الخطأ: إعادة المحاولة تلقائياً
+            if (showingOffline && pageVerified && isOnWifi()) {
+                loadPortal();
+            }
+            // استكمال أي خطوة تحديث معلّقة (إذن التثبيت/التنزيل)
+            resumePendingUpdate();
+        }
+        firstResume = false;
+    }
+
+    @Override
     protected void onPause() {
+        mainHandler.removeCallbacks(statusPollRunnable);
         if (webView != null) {
             webView.onPause();
         }
@@ -872,15 +1336,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        if (webView != null) {
-            webView.onResume();
-        }
-    }
-
-    @Override
     protected void onDestroy() {
+        cancelLoadTimeout();
+        mainHandler.removeCallbacks(statusPollRunnable);
+        if (downloadReceiver != null) {
+            try {
+                unregisterReceiver(downloadReceiver);
+            } catch (Exception ignored) {
+                // تجاهل
+            }
+            downloadReceiver = null;
+        }
         if (networkCallback != null) {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm != null) {

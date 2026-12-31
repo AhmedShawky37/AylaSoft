@@ -46,6 +46,16 @@ public class NetworkMonitorService extends Service {
                     scheduleCheck();
                 }
             }
+
+            @Override
+            public void onLost(Network network) {
+                // انفصال الواي فاي: نصفّر حالة الإشعار حتى يُنبَّه مجدداً عند الاتصال القادم
+                try {
+                    LoginNotifier.onWifiLost(getApplicationContext(), network);
+                } catch (Exception ignored) {
+                    // تجاهل
+                }
+            }
         };
         try {
             // NetworkRequest متاح من API 21 (أوسع توافقاً من registerDefaultNetworkCallback API 24)

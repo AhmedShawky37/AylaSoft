@@ -22,6 +22,13 @@ final class AylaConfig {
     static final String KEY_ASKED_NOTIFICATIONS = "asked_notifications";
     static final String KEY_BATTERY_HINT_SHOWN = "battery_hint_shown";
     static final String KEY_ADHKAR_REMINDER = "adhkar_reminder";
+    // حالة إشعار الدخول لكل اتصال واي فاي (لمنع تكراره حتى ينفصل الاتصال أو تتغير الحالة)
+    static final String KEY_LOGIN_ALERT_ACTIVE = "login_alert_active";
+    static final String KEY_LOGIN_ALERT_NETWORK = "login_alert_network";
+    // حالة تحديث التطبيق داخل التطبيق (انتظار إذن التثبيت/اكتمال التنزيل)
+    static final String KEY_UPDATE_PENDING_URL = "update_pending_url";
+    static final String KEY_UPDATE_PENDING_APK = "update_pending_apk";
+    static final String KEY_UPDATE_DOWNLOAD_ID = "update_download_id";
 
     // ——— الشبكة والدعم ———
     /** صفحة الدخول الافتراضية على الراوتر. */

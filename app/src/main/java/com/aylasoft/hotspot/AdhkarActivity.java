@@ -3,6 +3,7 @@ package com.aylasoft.hotspot;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,8 +23,11 @@ import android.widget.Toast;
 public class AdhkarActivity extends Activity {
 
     private static final int REQ_NOTIFICATIONS = 4101;
+    private static final String ADHKAR_PAGE = "file:///android_asset/adhkar.html";
 
     private WebView webView;
+    /** التبويب المطلوب فتحه من الإشعار (يُطبَّق عند اكتمال تحميل الصفحة كاحتياط إضافي). */
+    private String pendingTab;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -38,6 +42,8 @@ public class AdhkarActivity extends Activity {
 
         Notifications.createChannels(this);
 
+        pendingTab = tabFromIntent(getIntent());
+
         webView = (WebView) findViewById(R.id.adhkar_web);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -49,9 +55,67 @@ public class AdhkarActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         webView.setBackgroundColor(0xFF15213B);
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                applyPendingTab();
+            }
+        });
         webView.addJavascriptInterface(new Bridge(), "AylaAdhkar");
-        webView.loadUrl("file:///android_asset/adhkar.html");
+        String url = ADHKAR_PAGE;
+        if (Notifications.TAB_EVENING.equals(pendingTab)) {
+            url = ADHKAR_PAGE + "?tab=evening";
+        }
+        webView.loadUrl(url);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String tab = tabFromIntent(intent);
+        if (tab == null || webView == null) {
+            return;
+        }
+        pendingTab = tab;
+        // إن كانت الصفحة جاهزة نبدّل التبويب فوراً؛ وإن كانت تُحمَّل يُطبَّق عند onPageFinished
+        webView.evaluateJavascript(openTabScript(tab), null);
+    }
+
+    /** يستخرج التبويب (morning/evening) من نية الإشعار، أو null إن لم تُحدَّد. */
+    private static String tabFromIntent(Intent intent) {
+        if (intent == null) {
+            return null;
+        }
+        String tab = intent.getStringExtra(Notifications.EXTRA_ADHKAR_TAB);
+        if (Notifications.TAB_EVENING.equals(tab)) {
+            return Notifications.TAB_EVENING;
+        }
+        if (Notifications.TAB_MORNING.equals(tab)) {
+            return Notifications.TAB_MORNING;
+        }
+        if (Notifications.ACTION_ADHKAR_EVENING.equals(intent.getAction())) {
+            return Notifications.TAB_EVENING;
+        }
+        if (Notifications.ACTION_ADHKAR_MORNING.equals(intent.getAction())) {
+            return Notifications.TAB_MORNING;
+        }
+        return null;
+    }
+
+    private static String openTabScript(String tab) {
+        return "window.AylaAdhkarOpenTab && window.AylaAdhkarOpenTab('" + tab + "');";
+    }
+
+    /** دالة JS احتياطية عند اكتمال تحميل الصفحة لضمان فتح التبويب المطلوب وأعلى الصفحة. */
+    private void applyPendingTab() {
+        if (pendingTab == null || webView == null) {
+            return;
+        }
+        final String tab = pendingTab;
+        pendingTab = null;
+        webView.evaluateJavascript(openTabScript(tab), null);
     }
 
     /** الجسر بين صفحة الأذكار المحلية وأندرويد (يجب أن يكون public حتى يعمل استدعاء JS عبر الانعكاس). */

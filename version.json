@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
+  "versionCode": 5,
+  "versionName": "1.4",
   "apkUrl": "https://github.com/AhmedShawky37/AylaSoft/releases/download/v1.3/AylaSoft-v1.3.apk",
-  "notes": "تحديث 1.3"
+  "notes": "تحديث 1.4: إشعار دخول ذكي أدق مع إلغاء تلقائي بعد تسجيل الدخول، شاشة خطأ أوضح مع زر إعدادات الواي فاي، أذكار الصباح والمساء كاملة بخط عربي واضح وإصلاح إشعار أذكار المساء، وتحديث من داخل التطبيق."
 }

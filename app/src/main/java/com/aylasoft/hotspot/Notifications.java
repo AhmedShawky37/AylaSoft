@@ -18,6 +18,13 @@ final class Notifications {
     static final int ID_LOGIN = 5001;
     static final int ID_ADHKAR = 5002;
 
+    // إشعارات الأذكار: إجراء وطلب مستقلان لكل من الصباح والمساء حتى لا يلتبس أحدهما بالآخر
+    static final String ACTION_ADHKAR_MORNING = "com.aylasoft.hotspot.action.ADHKAR_MORNING";
+    static final String ACTION_ADHKAR_EVENING = "com.aylasoft.hotspot.action.ADHKAR_EVENING";
+    static final String EXTRA_ADHKAR_TAB = "adhkar_tab";
+    static final String TAB_MORNING = "morning";
+    static final String TAB_EVENING = "evening";
+
     private Notifications() {
     }
 
@@ -53,8 +60,7 @@ final class Notifications {
         return true;
     }
 
-    private static PendingIntent openApp(Context context, Class<?> target, int requestCode) {
-        Intent intent = new Intent(context, target);
+    private static PendingIntent openApp(Context context, Intent intent, int requestCode) {
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -84,7 +90,7 @@ final class Notifications {
                 .setContentTitle("شبكة ظهر سند اللاسلكية")
                 .setContentText("أنت متصل بالشبكة — اضغط لتسجيل الدخول")
                 .setAutoCancel(true)
-                .setContentIntent(openApp(context, MainActivity.class, 1));
+                .setContentIntent(openApp(context, new Intent(context, MainActivity.class), 1));
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setPriority(Notification.PRIORITY_HIGH);
         }
@@ -107,6 +113,10 @@ final class Notifications {
             return;
         }
         createChannels(context);
+        String tab = morning ? TAB_MORNING : TAB_EVENING;
+        Intent intent = new Intent(context, AdhkarActivity.class);
+        intent.setAction(morning ? ACTION_ADHKAR_MORNING : ACTION_ADHKAR_EVENING);
+        intent.putExtra(EXTRA_ADHKAR_TAB, tab);
         Notification.Builder builder = newBuilder(context, CHANNEL_ADHKAR);
         builder.setSmallIcon(R.drawable.ic_stat_ayla)
                 .setContentTitle(morning ? "أذكار الصباح" : "أذكار المساء")
@@ -114,7 +124,7 @@ final class Notifications {
                         ? "حان وقت أذكار الصباح — اضغط للبدء"
                         : "حان وقت أذكار المساء — اضغط للبدء")
                 .setAutoCancel(true)
-                .setContentIntent(openApp(context, AdhkarActivity.class, morning ? 2 : 3));
+                .setContentIntent(openApp(context, intent, morning ? 2 : 3));
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setPriority(Notification.PRIORITY_DEFAULT);
         }
